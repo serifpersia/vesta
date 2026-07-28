@@ -38,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.serifpersia.vesta.ui.components.MedicationCard
 import com.serifpersia.vesta.ui.components.SectionHeader
 import com.serifpersia.vesta.ui.components.StatCard
+import com.serifpersia.vesta.ui.components.scheduleLabel
 import com.serifpersia.vesta.viewmodel.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -186,6 +187,24 @@ fun HomeScreen(
                         strengthUnit = med.strengthUnit,
                         doseQuantity = med.doseQuantity,
                         times = med.times,
+                        color = med.color,
+                        enabled = med.enabled,
+                        onClick = { onMedicationClick(med.id) },
+                    )
+                }
+            }
+
+            if (state.offDays.isNotEmpty()) {
+                item {
+                    SectionHeader("Upcoming")
+                }
+                items(state.offDays) { med ->
+                    MedicationCard(
+                        name = med.name,
+                        strength = med.strength,
+                        strengthUnit = med.strengthUnit,
+                        doseQuantity = med.doseQuantity,
+                        times = scheduleLabel(med),
                         color = med.color,
                         enabled = med.enabled,
                         onClick = { onMedicationClick(med.id) },

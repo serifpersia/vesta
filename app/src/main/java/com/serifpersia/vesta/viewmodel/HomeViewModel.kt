@@ -25,6 +25,7 @@ data class HomeUiState(
     val totalDoses: Int = 0,
     val takenDoses: Int = 0,
     val allDone: Boolean = false,
+    val offDays: List<Medication> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,13 +64,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            val dueMeds = meds.filter { repository.isDueToday(it) }
+            val offMeds = meds.filter { !repository.isDueToday(it) }
+
             var totalDoses = 0
             var takenDoses = 0
             var nextMed: Medication? = null
             var nextTime = ""
             var allDone = true
 
-            for (med in meds) {
+            for (med in dueMeds) {
                 val times = med.times.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 for (time in times) {
                     totalDoses++
@@ -97,7 +101,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val adh = if (totalDoses > 0) takenDoses.toFloat() / totalDoses else 0f
 
             HomeUiState(
-                medications = meds,
+                medications = dueMeds,
                 todayRecords = records,
                 adherencePercent = adh,
                 nextDoseMedication = nextMed,
@@ -105,6 +109,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 totalDoses = totalDoses,
                 takenDoses = takenDoses,
                 allDone = allDone,
+                offDays = offMeds,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
     }

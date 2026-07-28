@@ -70,6 +70,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.serifpersia.vesta.viewmodel.AddEditMedicationViewModel
 import java.io.File
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -85,6 +86,9 @@ fun AddEditMedicationScreen(
     val brandName by viewModel.brandName.collectAsState()
     val activeIngredient by viewModel.activeIngredient.collectAsState()
     val times by viewModel.times.collectAsState()
+    val scheduleType by viewModel.scheduleType.collectAsState()
+    val intervalDays by viewModel.intervalDays.collectAsState()
+    val selectedDays by viewModel.selectedDays.collectAsState()
     val notes by viewModel.notes.collectAsState()
     val color by viewModel.color.collectAsState()
     val imagePath by viewModel.imagePath.collectAsState()
@@ -313,6 +317,91 @@ fun AddEditMedicationScreen(
                 }
             }
 
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Schedule",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ScheduleTypeChip(
+                            label = "Daily",
+                            selected = scheduleType == "daily",
+                            onClick = { viewModel.updateScheduleType("daily") },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ScheduleTypeChip(
+                            label = "Weekly",
+                            selected = scheduleType == "weekly",
+                            onClick = { viewModel.updateScheduleType("weekly") },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ScheduleTypeChip(
+                            label = "Every X days",
+                            selected = scheduleType == "interval",
+                            onClick = { viewModel.updateScheduleType("interval") },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    if (scheduleType == "weekly") {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Days of week",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            val dayNames = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+                            val dayValues = listOf(
+                                Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY,
+                                Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY,
+                            )
+                            dayNames.zip(dayValues).forEach { (name, value) ->
+                                DayChip(
+                                    label = name,
+                                    selected = selectedDays.contains(value),
+                                    onClick = { viewModel.toggleDay(value) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+
+                    if (scheduleType == "interval") {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = intervalDays.toString(),
+                            onValueChange = {
+                                val v = it.toIntOrNull()
+                                if (v != null) viewModel.updateIntervalDays(v)
+                            },
+                            label = { Text("Every how many days?") },
+                            placeholder = { Text("2") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                    }
+                }
+            }
+
             Text(
                 text = "Photo",
                 style = MaterialTheme.typography.titleSmall,
@@ -418,10 +507,15 @@ fun AddEditMedicationScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            val scheduleValid = when (scheduleType) {
+                "weekly" -> selectedDays.isNotEmpty()
+                "interval" -> intervalDays >= 1
+                else -> true
+            }
             Button(
                 onClick = { viewModel.save() },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = name.isNotBlank() && strength.isNotBlank() && !isSaving,
+                enabled = name.isNotBlank() && strength.isNotBlank() && scheduleValid && !isSaving,
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Text(
@@ -473,4 +567,59 @@ fun TimePickerDialog(
             }
         },
     )
+}
+
+@Composable
+private fun ScheduleTypeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        ),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun DayChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

@@ -38,6 +38,15 @@ class AddEditMedicationViewModel(application: Application) : AndroidViewModel(ap
     private val _times = MutableStateFlow(listOf<String>())
     val times: StateFlow<List<String>> = _times.asStateFlow()
 
+    private val _scheduleType = MutableStateFlow("daily")
+    val scheduleType: StateFlow<String> = _scheduleType.asStateFlow()
+
+    private val _intervalDays = MutableStateFlow(2)
+    val intervalDays: StateFlow<Int> = _intervalDays.asStateFlow()
+
+    private val _selectedDays = MutableStateFlow(setOf<Int>())
+    val selectedDays: StateFlow<Set<Int>> = _selectedDays.asStateFlow()
+
     private val _notes = MutableStateFlow("")
     val notes: StateFlow<String> = _notes.asStateFlow()
 
@@ -71,6 +80,11 @@ class AddEditMedicationViewModel(application: Application) : AndroidViewModel(ap
             _brandName.value = med.brandName
             _activeIngredient.value = med.activeIngredient
             _times.value = med.times.split(",").map { it.trim() }.sorted()
+            _scheduleType.value = med.scheduleType
+            _intervalDays.value = med.intervalDays
+            _selectedDays.value = med.daysOfWeek.split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .toSet()
             _notes.value = med.notes
             _color.value = med.color
             _imagePath.value = med.imagePath
@@ -92,6 +106,13 @@ class AddEditMedicationViewModel(application: Application) : AndroidViewModel(ap
         if (list.size > 1 || list.isEmpty()) list.removeAt(index)
         else if (list.isNotEmpty()) list.removeAt(index)
         _times.value = list
+    }
+    fun updateScheduleType(value: String) { _scheduleType.value = value }
+    fun updateIntervalDays(value: Int) { _intervalDays.value = value.coerceIn(1, 90) }
+    fun toggleDay(day: Int) {
+        val current = _selectedDays.value.toMutableSet()
+        if (current.contains(day)) current.remove(day) else current.add(day)
+        _selectedDays.value = current
     }
     fun updateNotes(value: String) { _notes.value = value }
     fun updateColor(value: Long) { _color.value = value }
@@ -128,6 +149,10 @@ class AddEditMedicationViewModel(application: Application) : AndroidViewModel(ap
             val timesStr = _times.value.joinToString(",")
             val strengthVal = _strength.value.toFloatOrNull() ?: 0f
             val qtyVal = _doseQuantity.value.toFloatOrNull() ?: 1f
+            val daysStr = when (_scheduleType.value) {
+                "weekly" -> _selectedDays.value.sorted().joinToString(",")
+                else -> ""
+            }
             val medication = Medication(
                 id = editId ?: 0,
                 name = _name.value.trim(),
@@ -137,6 +162,9 @@ class AddEditMedicationViewModel(application: Application) : AndroidViewModel(ap
                 brandName = _brandName.value.trim(),
                 activeIngredient = _activeIngredient.value.trim(),
                 times = timesStr,
+                scheduleType = _scheduleType.value,
+                intervalDays = if (_scheduleType.value == "interval") _intervalDays.value else 1,
+                daysOfWeek = daysStr,
                 notes = _notes.value.trim(),
                 color = _color.value,
                 enabled = true,
@@ -144,6 +172,9 @@ class AddEditMedicationViewModel(application: Application) : AndroidViewModel(ap
             )
             val savedId = if (editId != null) {
                 repository.update(medication)
+                for (time in _times.value) {
+                    ReminderManager.cancelReminder(getApplication(), editId!!, time)
+                }
                 editId!!
             } else {
                 repository.insert(medication)
@@ -155,11 +186,11 @@ class AddEditMedicationViewModel(application: Application) : AndroidViewModel(ap
                 "$qtyStr \u00d7 $strStr${_strengthUnit.value}"
             } else ""
 
+            val med = medication.copy(id = savedId)
             for (time in _times.value) {
                 ReminderManager.scheduleReminder(
                     context = getApplication(),
-                    medicationId = savedId,
-                    medicationName = _name.value.trim(),
+                    medication = med,
                     dosage = displayDosage,
                     timeString = time,
                 )

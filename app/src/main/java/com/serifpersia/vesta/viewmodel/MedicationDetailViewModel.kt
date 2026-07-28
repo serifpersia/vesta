@@ -51,6 +51,12 @@ class MedicationDetailViewModel(application: Application) : AndroidViewModel(app
     private val _isDeleted = MutableStateFlow(false)
     val isDeleted: StateFlow<Boolean> = _isDeleted.asStateFlow()
 
+    private val _medicationDueToday = MutableStateFlow(true)
+    val medicationDueToday: StateFlow<Boolean> = _medicationDueToday.asStateFlow()
+
+    private val _nextDueDateMillis = MutableStateFlow(0L)
+    val nextDueDateMillis: StateFlow<Long> = _nextDueDateMillis.asStateFlow()
+
     init {
         val db = AppDatabase.getInstance(application)
         repository = MedicationsRepository(db.medicationDao(), db.doseRecordDao())
@@ -68,6 +74,13 @@ class MedicationDetailViewModel(application: Application) : AndroidViewModel(app
             doseRecords,
         ) { med, records ->
             if (med == null) return@combine emptyList()
+            val isDue = repository.isDueToday(med)
+            _medicationDueToday.value = isDue
+            if (!isDue) {
+                _nextDueDateMillis.value = repository.nextDueDate(med)
+                return@combine emptyList()
+            }
+            _nextDueDateMillis.value = 0L
             val times = med.times.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             val cal = Calendar.getInstance()
             cal.set(Calendar.HOUR_OF_DAY, 0)

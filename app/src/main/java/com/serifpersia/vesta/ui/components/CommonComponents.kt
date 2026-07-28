@@ -154,6 +154,25 @@ fun SectionHeader(
     )
 }
 
+fun scheduleLabel(med: com.serifpersia.vesta.data.local.entity.Medication): String {
+    return when (med.scheduleType) {
+        "daily" -> "Daily"
+        "weekly" -> {
+            val names = mapOf(
+                1 to "Sun", 2 to "Mon", 3 to "Tue", 4 to "Wed",
+                5 to "Thu", 6 to "Fri", 7 to "Sat",
+            )
+            val days = med.daysOfWeek.split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .mapNotNull { names[it] }
+            if (days.isEmpty()) "Weekly"
+            else days.joinToString(", ")
+        }
+        "interval" -> "Every ${med.intervalDays} days"
+        else -> "Daily"
+    }
+}
+
 fun formatTime(timestamp: Long): String {
     val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
     return sdf.format(Date(timestamp))

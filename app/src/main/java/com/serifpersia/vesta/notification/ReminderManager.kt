@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import com.serifpersia.vesta.MainActivity
 import com.serifpersia.vesta.data.local.AppDatabase
 import com.serifpersia.vesta.data.local.entity.DoseStatus
+import com.serifpersia.vesta.data.local.entity.Medication
 import com.serifpersia.vesta.data.repository.MedicationsRepository
 import kotlinx.coroutines.runBlocking
 import java.util.Calendar
@@ -209,8 +210,7 @@ class ReminderReceiver : BroadcastReceiver() {
 object ReminderManager {
     fun scheduleReminder(
         context: Context,
-        medicationId: Long,
-        medicationName: String,
+        medication: Medication,
         dosage: String,
         timeString: String,
     ) {
@@ -220,13 +220,17 @@ object ReminderManager {
         val minute = parts[1].toIntOrNull() ?: return
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val requestCode = (medicationId * 100 + hour * 100 + minute).toInt().let { if (it < 0) -it else it }
+        val requestCode = (medication.id * 100 + hour * 100 + minute).toInt().let { if (it < 0) -it else it }
 
         val intent = Intent(context, ReminderReceiver::class.java).apply {
-            putExtra("medication_id", medicationId)
-            putExtra("medication_name", medicationName)
+            putExtra("medication_id", medication.id)
+            putExtra("medication_name", medication.name)
             putExtra("dosage", dosage)
             putExtra("scheduled_time", timeString)
+            putExtra("schedule_type", medication.scheduleType)
+            putExtra("interval_days", medication.intervalDays)
+            putExtra("days_of_week", medication.daysOfWeek)
+            putExtra("created_at", medication.createdAt)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -234,7 +238,9 @@ object ReminderManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val nextDate = findNextDueDate(medication, hour, minute)
         val calendar = Calendar.getInstance().apply {
+            timeInMillis = nextDate
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
@@ -252,6 +258,77 @@ object ReminderManager {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pendingIntent)
         } else {
             alarmManager.set(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pendingIntent)
+        }
+    }
+
+    private fun findNextDueDate(medication: Medication, hour: Int, minute: Int): Long {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val now = Calendar.getInstance()
+
+        when (medication.scheduleType) {
+            "daily" -> return cal.timeInMillis
+
+            "weekly" -> {
+                val selectedDays = medication.daysOfWeek.split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .sorted()
+                if (selectedDays.isEmpty()) return cal.timeInMillis
+
+                for (offset in 0..7) {
+                    val checkCal = Calendar.getInstance().apply {
+                        timeInMillis = now.timeInMillis
+                        add(Calendar.DAY_OF_YEAR, offset)
+                        set(Calendar.HOUR_OF_DAY, hour)
+                        set(Calendar.MINUTE, minute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    if (offset == 0 && checkCal.before(now)) continue
+                    val dayOfWeek = checkCal.get(Calendar.DAY_OF_WEEK)
+                    if (selectedDays.contains(dayOfWeek)) {
+                        return checkCal.timeInMillis
+                    }
+                }
+                return cal.timeInMillis
+            }
+
+            "interval" -> {
+                if (medication.intervalDays <= 1) return cal.timeInMillis
+
+                val startCal = Calendar.getInstance().apply {
+                    timeInMillis = medication.createdAt
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val todayCal = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val daysSince = ((todayCal.timeInMillis - startCal.timeInMillis) / (1000L * 60 * 60 * 24)).toInt()
+                if (daysSince < 0) return cal.timeInMillis
+
+                val remainder = daysSince % medication.intervalDays
+                if (remainder == 0 && !cal.before(now)) return cal.timeInMillis
+
+                val daysToAdd = medication.intervalDays - remainder
+                todayCal.add(Calendar.DAY_OF_YEAR, daysToAdd)
+                todayCal.set(Calendar.HOUR_OF_DAY, hour)
+                todayCal.set(Calendar.MINUTE, minute)
+                todayCal.set(Calendar.SECOND, 0)
+                todayCal.set(Calendar.MILLISECOND, 0)
+                return todayCal.timeInMillis
+            }
+
+            else -> return cal.timeInMillis
         }
     }
 

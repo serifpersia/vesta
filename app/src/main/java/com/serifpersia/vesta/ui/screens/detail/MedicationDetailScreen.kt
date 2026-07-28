@@ -66,6 +66,8 @@ import com.serifpersia.vesta.data.api.DrugInfoSource
 import com.serifpersia.vesta.data.local.entity.DoseRecord
 import com.serifpersia.vesta.data.local.entity.DoseStatus
 import com.serifpersia.vesta.ui.components.formatDateTime
+import com.serifpersia.vesta.ui.components.scheduleLabel
+import com.serifpersia.vesta.ui.components.formatDate
 import com.serifpersia.vesta.viewmodel.DoseTimeState
 import com.serifpersia.vesta.viewmodel.MedicationDetailViewModel
 import java.io.File
@@ -88,6 +90,8 @@ fun MedicationDetailScreen(
     val drugInfo by viewModel.drugInfo.collectAsState()
     val isLoadingInfo by viewModel.isLoadingInfo.collectAsState()
     val isDeleted by viewModel.isDeleted.collectAsState()
+    val medicationDueToday by viewModel.medicationDueToday.collectAsState()
+    val nextDueDateMillis by viewModel.nextDueDateMillis.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
@@ -259,10 +263,18 @@ fun MedicationDetailScreen(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = med.times,
+                            text = scheduleLabel(med),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (med.scheduleType != "daily") {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "\u00b7 ${med.times}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     if (med.notes.isNotBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -273,76 +285,85 @@ fun MedicationDetailScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    val times = med.times.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                    times.forEach { time ->
-                        val state = doseTimeStates.find { it.time == time }
-                        val isDone = state?.status != null
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = time,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.onSurface,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val currentStatus = state?.status
-                                val isTaken = currentStatus == DoseStatus.TAKEN
-                                val isSkipped = currentStatus == DoseStatus.SKIPPED
-                                if (isTaken) {
-                                    Button(
-                                        onClick = { viewModel.recordDoseForTime(time, DoseStatus.TAKEN) },
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF22C55E),
-                                        ),
-                                    ) {
-                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Taken", style = MaterialTheme.typography.labelLarge)
+                    if (medicationDueToday) {
+                        val times = med.times.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                        times.forEach { time ->
+                            val state = doseTimeStates.find { it.time == time }
+                            val isDone = state?.status != null
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = time,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val currentStatus = state?.status
+                                    val isTaken = currentStatus == DoseStatus.TAKEN
+                                    val isSkipped = currentStatus == DoseStatus.SKIPPED
+                                    if (isTaken) {
+                                        Button(
+                                            onClick = { viewModel.recordDoseForTime(time, DoseStatus.TAKEN) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF22C55E),
+                                            ),
+                                        ) {
+                                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Taken", style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = { viewModel.recordDoseForTime(time, DoseStatus.TAKEN) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        ) {
+                                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Take", style = MaterialTheme.typography.labelLarge)
+                                        }
                                     }
-                                } else {
-                                    OutlinedButton(
-                                        onClick = { viewModel.recordDoseForTime(time, DoseStatus.TAKEN) },
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) {
-                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Take", style = MaterialTheme.typography.labelLarge)
-                                    }
-                                }
-                                if (isSkipped) {
-                                    Button(
-                                        onClick = { viewModel.recordDoseForTime(time, DoseStatus.SKIPPED) },
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFFF59E0B),
-                                        ),
-                                    ) {
-                                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Skipped", style = MaterialTheme.typography.labelLarge)
-                                    }
-                                } else {
-                                    OutlinedButton(
-                                        onClick = { viewModel.recordDoseForTime(time, DoseStatus.SKIPPED) },
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) {
-                                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Skip", style = MaterialTheme.typography.labelLarge)
+                                    if (isSkipped) {
+                                        Button(
+                                            onClick = { viewModel.recordDoseForTime(time, DoseStatus.SKIPPED) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFFF59E0B),
+                                            ),
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Skipped", style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = { viewModel.recordDoseForTime(time, DoseStatus.SKIPPED) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Skip", style = MaterialTheme.typography.labelLarge)
+                                        }
                                     }
                                 }
                             }
                         }
+                    } else if (nextDueDateMillis > 0) {
+                        Text(
+                            text = "Next dose: ${formatDate(nextDueDateMillis)}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
             }

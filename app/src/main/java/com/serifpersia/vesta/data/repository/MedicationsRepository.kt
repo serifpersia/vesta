@@ -106,4 +106,88 @@ class MedicationsRepository(
     suspend fun clearHistoryForMedication(medicationId: Long) {
         doseRecordDao.clearRecordsForMedication(medicationId)
     }
+
+    fun isDueToday(medication: Medication): Boolean {
+        val cal = Calendar.getInstance()
+        return when (medication.scheduleType) {
+            "weekly" -> {
+                val today = cal.get(Calendar.DAY_OF_WEEK)
+                medication.daysOfWeek.split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .contains(today)
+            }
+            "interval" -> {
+                if (medication.intervalDays <= 1) return true
+                val startCal = Calendar.getInstance().apply {
+                    timeInMillis = medication.createdAt
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val todayCal = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val daysSince = ((todayCal.timeInMillis - startCal.timeInMillis) / (1000L * 60 * 60 * 24)).toInt()
+                daysSince >= 0 && daysSince % medication.intervalDays == 0
+            }
+            else -> true
+        }
+    }
+
+    fun nextDueDate(medication: Medication): Long {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+
+        when (medication.scheduleType) {
+            "daily" -> return cal.timeInMillis
+
+            "weekly" -> {
+                val selectedDays = medication.daysOfWeek.split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .sorted()
+                if (selectedDays.isEmpty()) return cal.timeInMillis
+
+                val today = cal.get(Calendar.DAY_OF_WEEK)
+                for (offset in 0..7) {
+                    val checkCal = Calendar.getInstance().apply {
+                        timeInMillis = cal.timeInMillis
+                        add(Calendar.DAY_OF_YEAR, offset)
+                    }
+                    val dayOfWeek = checkCal.get(Calendar.DAY_OF_WEEK)
+                    if (selectedDays.contains(dayOfWeek)) {
+                        return checkCal.timeInMillis
+                    }
+                }
+                return cal.timeInMillis
+            }
+
+            "interval" -> {
+                if (medication.intervalDays <= 1) return cal.timeInMillis
+
+                val startCal = Calendar.getInstance().apply {
+                    timeInMillis = medication.createdAt
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val daysSince = ((cal.timeInMillis - startCal.timeInMillis) / (1000L * 60 * 60 * 24)).toInt()
+                if (daysSince < 0) return startCal.timeInMillis
+
+                val remainder = daysSince % medication.intervalDays
+                val daysToAdd = if (remainder == 0) 0 else medication.intervalDays - remainder
+                cal.add(Calendar.DAY_OF_YEAR, daysToAdd)
+                return cal.timeInMillis
+            }
+
+            else -> return cal.timeInMillis
+        }
+    }
 }
