@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,7 +44,7 @@ import com.serifpersia.vesta.ui.theme.VestaTheme
 import com.serifpersia.vesta.viewmodel.SettingsViewModel
 
 @Composable
-fun VestaApp() {
+fun VestaApp(startMedicationId: Long? = null) {
     val navController = rememberNavController()
     val settingsViewModel: SettingsViewModel = viewModel()
     val themeMode by settingsViewModel.themeMode.collectAsState()
@@ -66,6 +67,18 @@ fun VestaApp() {
         val currentDestination = navBackStackEntry?.destination
 
         val showBottomBar = currentDestination?.route in bottomNavItems.map { it.route }
+
+        LaunchedEffect(startMedicationId) {
+            startMedicationId?.let { id ->
+                navController.navigate(Screen.MedicationDetail.createRoute(id)) {
+                    popUpTo(navController.graph.startDestinationId) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
 
         Scaffold(
             bottomBar = {

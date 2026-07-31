@@ -96,8 +96,10 @@ fun MedicationDetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
-    LaunchedEffect(selectedTab) {
-        scrollState.animateScrollTo(scrollState.maxValue)
+    LaunchedEffect(medicationDueToday) {
+        if (medicationDueToday) {
+            scrollState.animateScrollTo(0)
+        }
     }
 
     LaunchedEffect(isDeleted) {

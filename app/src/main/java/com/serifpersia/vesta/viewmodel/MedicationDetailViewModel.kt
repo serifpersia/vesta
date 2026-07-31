@@ -1,6 +1,7 @@
 package com.serifpersia.vesta.viewmodel
 
 import android.app.Application
+import android.app.NotificationManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.serifpersia.vesta.data.api.DrugInfoRepository
@@ -108,7 +109,11 @@ class MedicationDetailViewModel(application: Application) : AndroidViewModel(app
     fun recordDoseForTime(scheduledTime: String, status: DoseStatus) {
         viewModelScope.launch {
             val id = _medicationId.value
-            if (id > 0) repository.recordDose(id, status, scheduledTime)
+            if (id > 0) {
+                repository.recordDose(id, status, scheduledTime)
+                val nm = getApplication<Application>().getSystemService(NotificationManager::class.java)
+                nm.cancel(id.toInt())
+            }
         }
     }
 
